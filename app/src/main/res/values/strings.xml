@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name" translatable="false">KoleoInk</string>
+    <string name="login">Login</string>
+    <string name="password">Password</string>
+    <string name="logout">Log out</string>
+    <string name="to_login">Log in</string>
+    <string name="logging">Logging in…</string>
+    <string name="loading">Loading…</string>
+    <string name="refresh">Refresh</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="code">Ticket code</string>
+
+    <string name="no_tickets">No active tickets</string>
+    <string name="no_codes">No code to present</string>
+    <string name="not_valid">This ticket is not valid</string>
+    <string name="offline">Offline mode</string>
+
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+
+    <string name="login">Login</string>
+    <string name="password">Hasło</string>
+    <string name="logout">Wyloguj się</string>
+    <string name="to_login">Zaloguj się</string>
+    <string name="logging">Logowanie…</string>
+    <string name="loading">Ładowanie…</string>
+    <string name="refresh">Odśwież</string>
+    <string name="next">Następny</string>
+    <string name="previous">Poprzedni</string>
+    <string name="code">Kod biletu</string>
+
+    <string name="no_tickets">Brak aktywnych biletów</string>
+    <string name="no_codes">Brak kodów do wyświetlenia</string>
+    <string name="not_valid">Ten bilet jest nieważny</string>
+    <string name="offline">Tryb offline</string>
+
+</resources>
