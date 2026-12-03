@@ -15,5 +15,7 @@
     <string name="no_codes">No code to present</string>
     <string name="not_valid">This ticket is not valid</string>
     <string name="offline">Offline mode</string>
+    <string name="carriage">Carriage: %s</string>
+    <string name="seat">Seat: %s</string>
 
 </resources>

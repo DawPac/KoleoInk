@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -143,7 +145,10 @@ private fun orderKey(id: Long) = "order_$id"
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SecureStore(app)
     private val api = KoleoApi(CLIENT_ID)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     var screen by mutableStateOf<Screen>(
         if (store.getString(KEY_TOKENS) != null) Screen.Tickets else Screen.Login
@@ -305,7 +310,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun decode(full: FullOrderDto): List<TicketCode> =
-        withContext(Dispatchers.Default) { full.tickets.mapNotNull { runCatching { it.toCode() }.getOrNull() } }
+        withContext(Dispatchers.Default) {
+            val singleTicket = full.tickets.size == 1
+            full.tickets.mapNotNull {
+                runCatching {
+                    it.toCode(full.travelSummary.legs, full.reservationData, brands, singleTicket)
+                }.getOrNull()
+            }
+        }
 
     private fun List<OrderDto>.toTickets(): List<Ticket> =
         mapNotNull { runCatching { it.toTicket(brands) }.getOrNull() }.sortedBy { it.fromAt }
@@ -505,6 +517,23 @@ fun TicketList(
 }
 
 @Composable
+private fun SeatReservation.formatText(): String {
+    if (message != null) {
+        return listOfNotNull(trainName, message).joinToString(": ")
+    }
+    val parts = buildList {
+        carriage?.let { add(stringResource(R.string.carriage, it)) }
+        seats?.let { seatStr ->
+            val seatLabel = stringResource(R.string.seat, seatStr)
+            add(if (placement != null) "$seatLabel ($placement)" else seatLabel)
+        }
+    }
+    val details = parts.joinToString(" · ")
+    if (details.isEmpty()) return ""
+    return if (trainName != null) "$trainName: $details" else details
+}
+
+@Composable
 fun CodeScreen(
     ticket: Ticket,
     codes: List<TicketCode>,
@@ -512,7 +541,7 @@ fun CodeScreen(
     message: String?,
     onBack: () -> Unit
 ) {
-    var codeInt by remember { mutableIntStateOf(0) }
+    var codeInt by remember(ticket.id) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Spacer(Modifier.height(8.dp))
         message?.let { TextMMD(it, modifier = Modifier.padding(16.dp)) }
@@ -533,32 +562,47 @@ fun CodeScreen(
                 codes.isEmpty() ->
                     TextMMD(stringResource(R.string.no_codes), modifier = Modifier.padding(16.dp))
 
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    TextMMD(codes[codeInt].relation, modifier = Modifier.padding(bottom = 8.dp))
-                    Image(
-                        bitmap = codes[codeInt].image.asImageBitmap(),
-                        contentDescription = stringResource(R.string.code),
-                        contentScale = ContentScale.FillWidth,
-                        filterQuality = FilterQuality.None, // ostre piksele, lepsze skanowanie
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    val textModifier = Modifier.padding(horizontal = 16.dp)
-                    if (codes[codeInt].owner.isNotBlank()) TextMMD(
-                        codes[codeInt].owner,
-                        modifier = textModifier
-                    )
-                    TextMMD(codes[codeInt].serial, modifier = textModifier)
-                    codes[codeInt].emergencyCode?.let {
-                        TextMMD(
-                            it,
-                            modifier = textModifier
+                else -> {
+                    val code = codes[codeInt.coerceAtMost(codes.lastIndex)]
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        TextMMD(code.relation, modifier = Modifier.padding(bottom = 8.dp))
+                        Image(
+                            bitmap = code.image.asImageBitmap(),
+                            contentDescription = stringResource(R.string.code),
+                            contentScale = ContentScale.FillWidth,
+                            filterQuality = FilterQuality.None, // ostre piksele, lepsze skanowanie
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        Spacer(Modifier.height(8.dp))
+                        val textModifier = Modifier.padding(horizontal = 16.dp)
+                        Row {
+                            Column {
+                                if (code.owner.isNotBlank()) TextMMD(
+                                    code.owner,
+                                    modifier = textModifier
+                                )
+                                TextMMD(code.serial, modifier = textModifier)
+                                code.emergencyCode?.let {
+                                    TextMMD(
+                                        it,
+                                        modifier = textModifier
+                                    )
+                                }
+                            }
+                            if (code.hasSeatReservation) {
+                                Column {
+                                    code.carriage?.let { TextMMD(stringResource(R.string.carriage, it)) }
+                                    code.seat?.let { TextMMD(stringResource(R.string.seat, it)) }
+                                    code.placement?.let { TextMMD(it) }
+                                }
+                            }
+                        }
                     }
                 }
             }
