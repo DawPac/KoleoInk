@@ -1,14 +1,13 @@
 package net.packowski.koleoinc
 
-// Zależności (build.gradle.kts modułu app):
-//   plugins { id("org.jetbrains.kotlin.plugin.serialization") }   // ta sama wersja co Kotlin
+// Dependencies (app module build.gradle.kts):
+//   plugins { id("org.jetbrains.kotlin.plugin.serialization") }   // same version as Kotlin
 //   implementation("com.squareup.okhttp3:okhttp:4.12.0")
 //   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 // AndroidManifest.xml:
 //   <uses-permission android:name="android.permission.INTERNET" />
 //
-// Endpointy i pola zostały przepisane z koleo-cli 0.2.137.41 (koleo/api/client.py, types.py).
-// Plik NIE był kompilowany ani testowany na prawdziwym koncie.
+// Endpoints and fields were adapted from koleo-cli 0.2.137.41 (koleo/api/client.py, types.py).
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -28,21 +27,21 @@ import java.io.IOException
 import java.time.Instant
 import java.time.OffsetDateTime
 
-// ---------- model aplikacji ----------
+// ---------- application model ----------
 
 data class SeatReservation(
-    val trainName: String? = null,       // wypełniane przy przesiadkach (wiele pociągów)
-    val carriage: String? = null,        // nr wagonu, np. "14"
-    val seats: String? = null,           // nr miejsc, np. "42" lub "42, 44"
-    val placement: String? = null,       // np. "okno"
-    val compartmentType: String? = null, // np. "wagon przedziałowy"
-    val travelClass: String? = null,     // np. "2"
-    val message: String? = null          // np. "Brak gwarancji miejsca do siedzenia"
+    val trainName: String? = null,       // filled during transfers (multiple trains)
+    val carriage: String? = null,        // carriage number, e.g. "14"
+    val seats: String? = null,           // seat numbers, e.g. "42" or "42, 44"
+    val placement: String? = null,       // e.g. "window"
+    val compartmentType: String? = null, // e.g. "compartment carriage"
+    val travelClass: String? = null,     // e.g. "2"
+    val message: String? = null          // e.g. "No seat guarantee"
 )
 
 data class Ticket(
-    val id: Long,            // id zamówienia (order)
-    val name: String,        // np. "TLK 35170/1 Karpaty"
+    val id: Long,            // order id
+    val name: String,        // e.g. "TLK 35170/1 Karpaty"
     val from: String,
     val to: String,
     val fromAt: Instant,
@@ -51,27 +50,29 @@ data class Ticket(
     val reservations: List<SeatReservation> = emptyList()
 )
 
-/** Jeden bilet z zamówienia: gotowy obraz kodu 2D + numery. */
+/** One ticket from an order: ready 2D code image + numbers. */
 class TicketCode(
     val owner: String,
     val serial: String,
     val emergencyCode: String?,
     val image: Bitmap,
-    val relation: String,        // relacja tego biletu, np. "Kraków Główny → Skierniewice" (może być pusta)
+    val relation: String,        // relation of this ticket, e.g. "Kraków Główny → Skierniewice" (may be empty)
     val hasSeatReservation: Boolean = false,
     val carriage: Int? = null,
     val seat: Int? = null,
-    val placement: String? = null
+    val placement: String? = null,
+    val fromAt: Instant? = null,
+    val toAt: Instant? = null
 )
 
-// ---------- DTO (tylko potrzebne pola) ----------
+// ---------- DTO (only required fields) ----------
 
 @Serializable
 data class TokenResponse(
     @SerialName("access_token") val accessToken: String,
     @SerialName("refresh_token") val refreshToken: String,
-    @SerialName("expires_in") val expiresIn: Long,      // ~14 dni
-    @SerialName("created_at") val createdAt: Long       // unix, sekundy
+    @SerialName("expires_in") val expiresIn: Long,      // ~14 days
+    @SerialName("created_at") val createdAt: Long       // unix timestamp, seconds
 ) {
     val expiresAt: Long get() = createdAt + expiresIn
 }
@@ -90,7 +91,7 @@ data class OrderTrainLegReservationDto(
 data class LegDto(
     @SerialName("leg_type") val legType: String,        // "train_leg", "walk_leg", ...
     @SerialName("train_nr") val trainNr: Int? = null,
-    @SerialName("train_brand_id") val trainBrandId: Int? = null,   // id kategorii -> BrandDto
+    @SerialName("train_brand_id") val trainBrandId: Int? = null,   // category id -> BrandDto
     @SerialName("train_full_name") val trainFullName: String? = null,
     @SerialName("origin_station_id") val originStationId: Long? = null,
     @SerialName("destination_station_id") val destinationStationId: Long? = null,
@@ -124,20 +125,20 @@ data class ReservationDataWithTrainDto(
     @SerialName("reservations_data") val reservationsData: List<ReservationDataDto> = emptyList()
 )
 
-/** Kategoria pociągu ze słownika /v2/main/brands. */
+/** Train category from dictionary /v2/main/brands. */
 @Serializable
 data class BrandDto(
     val id: Int,
     val name: String,                                              // EIC, IC, IR, REG, ...
     @SerialName("display_name") val displayName: String = "",
-    @SerialName("logo_text") val logoText: String = "",            // skrót do wyświetlania
+    @SerialName("logo_text") val logoText: String = "",            // display abbreviation
     val color: String = ""
 )
 
 @Serializable
 data class OrderDto(
     val id: Long,
-    val name: String,                                    // "Start - Cel"
+    val name: String,                                    // "Start - Destination"
     val status: String,
     @SerialName("start_datetime") val startDatetime: String,
     @SerialName("end_datetime") val endDatetime: String,
@@ -145,7 +146,7 @@ data class OrderDto(
     @SerialName("reservation_data") val reservationData: List<ReservationDataWithTrainDto> = emptyList()
 )
 
-/** Odcinek, który obejmuje bilet; relation ma postać "Stacja A - Stacja B". */
+/** Section covered by ticket; relation has format "Station A - Station B". */
 @Serializable
 data class SectionDto(val relation: String = "")
 
@@ -170,17 +171,17 @@ data class FullOrderDto(
     @SerialName("reservation_data") val reservationData: List<ReservationDataWithTrainDto> = emptyList()
 )
 
-// ---------- błędy ----------
+// ---------- errors ----------
 
 class KoleoHttpException(val status: Int, body: String) : IOException("HTTP $status: $body") {
-    val isUnauthorized get() = status == 401   // token wygasł -> refresh lub ponowne logowanie
+    val isUnauthorized get() = status == 401   // token expired -> refresh or re-login
     val isForbidden get() = status == 403
 }
 
-// ---------- klient ----------
+// ---------- client ----------
 
 class KoleoApi(
-    /** WEB_CLIENT_ID lub ANDROID_CLIENT_ID skopiowane z koleo/api/client.py */
+    /** WEB_CLIENT_ID or ANDROID_CLIENT_ID copied from koleo/api/client.py */
     private val clientId: String,
     private val http: OkHttpClient = OkHttpClient()
 ) {
@@ -205,7 +206,7 @@ class KoleoApi(
         }
     }
 
-    /** POST /v2/main/oauth/token (grant_type=password). Hasła nigdzie nie zapisuj, zachowaj tylko tokeny. */
+    /** POST /v2/main/oauth/token (grant_type=password). Do not save password anywhere, keep only tokens. */
     suspend fun login(username: String, password: String): TokenResponse {
         val body = buildJsonObject {
             put("username", username)
@@ -226,17 +227,17 @@ class KoleoApi(
         return json.decodeFromString(execute(request("/v2/main/oauth/token", null).post(body).build()))
     }
 
-    /** GET /v2/main/brands: słownik kategorii pociągów (nie wymaga logowania). */
+    /** GET /v2/main/brands: train category dictionary (no login required). */
     suspend fun brands(): List<BrandDto> =
         json.decodeFromString(execute(request("/v2/main/brands", null).build()))
 
-    /** GET /v2/main/orders/active: lista aktywnych zamówień. */
+    /** GET /v2/main/orders/active: active orders list. */
     suspend fun activeOrders(token: String): List<OrderDto> =
         json.decodeFromString(execute(request("/v2/main/orders/active", token).build()))
 
     /**
-     * GET /v2/main/orders/{id}: pełne zamówienie z biletami.
-     * Dla nieaktywnych zamówień API zwraca 403, wtedy /orders/inactive_by_id/{id} (tak samo robi CLI).
+     * GET /v2/main/orders/{id}: full order with tickets.
+     * For inactive orders API returns 403, then uses /orders/inactive_by_id/{id} (matching CLI behavior).
      */
     suspend fun order(token: String, id: Long): FullOrderDto = try {
         json.decodeFromString(execute(request("/v2/main/orders/$id", token).build()))
@@ -250,7 +251,7 @@ class KoleoApi(
     }
 }
 
-// ---------- mapowanie na model aplikacji ----------
+// ---------- mapping to application model ----------
 
 private fun parseInstant(s: String): Instant = OffsetDateTime.parse(s).toInstant()
 
@@ -405,7 +406,7 @@ internal fun parseTicketSeatInfo(
 
 fun OrderDto.toTicket(brands: Map<Int, BrandDto> = emptyMap()): Ticket {
     val trainLegs = travelSummary.legs.filter { it.legType == "train_leg" }
-    // "IC 1106 Esperanto": skrót kategorii (logo_text) + nazwa pociągu; bez słownika zostaje sama nazwa
+    // "IC 1106 Esperanto": category abbreviation (logo_text) + train name; without dictionary falls back to train name
     val trainName = trainLegs.joinToString(" → ") { it.displayName(brands) }
     return Ticket(
         id = id,
@@ -419,17 +420,19 @@ fun OrderDto.toTicket(brands: Map<Int, BrandDto> = emptyMap()): Ticket {
     )
 }
 
-/** base64_img to gotowy obraz kodu 2D wygenerowany przez serwer, więc ZXing nie jest potrzebny. */
+/** base64_img is a ready 2D code image generated by the server, so ZXing is not needed. */
 fun TicketDto.toCode(
     orderLegs: List<LegDto> = emptyList(),
     orderReservationData: List<ReservationDataWithTrainDto> = emptyList(),
     brands: Map<Int, BrandDto> = emptyMap(),
-    singleTicketInOrder: Boolean = false
+    singleTicketInOrder: Boolean = false,
+    fallbackFromAt: Instant? = null,
+    fallbackToAt: Instant? = null
 ): TicketCode {
     val bytes = Base64.decode(base64Img, Base64.DEFAULT)
     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        ?: throw IOException("Nie można odczytać obrazu kodu")
-    // "A - B" -> "A → B"; kilka odcinków w jednym bilecie trafia do osobnych linii
+        ?: throw IOException("Cannot read code image")
+    // "A - B" -> "A → B"; multiple sections in one ticket end up on separate lines
     val relation = sections
         .map { it.relation.trim().replace(" - ", " → ") }
         .filter { it.isNotEmpty() }
@@ -455,6 +458,8 @@ fun TicketDto.toCode(
         hasSeatReservation = seatInfo.hasSeatReservation,
         carriage = seatInfo.carriage,
         seat = seatInfo.seat,
-        placement = seatInfo.placement
+        placement = seatInfo.placement,
+        fromAt = fallbackFromAt,
+        toAt = fallbackToAt
     )
 }

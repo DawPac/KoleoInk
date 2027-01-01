@@ -17,5 +17,7 @@
     <string name="offline">Offline mode</string>
     <string name="carriage">Carriage: %s</string>
     <string name="seat">Seat: %s</string>
+    <string name="departure">Departure: %s</string>
+    <string name="arrival">Arrival: %s</string>
 
 </resources>
